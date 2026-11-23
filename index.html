@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Смяна на контейнери</title>
+<meta name="theme-color" content="#16191b">
+<link rel="stylesheet" href="lib/leaflet/leaflet.css">
+<script src="lib/leaflet/leaflet.js"></script>
+<script src="config.js"></script>
+<script src="points.js"></script>
+<style>
+:root{--bg:#f1f2f0;--card:#fff;--ink:#16191b;--muted:#5d666b;--line:#d5d9d6;--ok:#17663f;--warn:#a45a00;--bad:#b3261e;
+  --blue:#1d5fc2;--yellow:#e9b400;--green:#23884a}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit}
+.app{max-width:560px;margin:0 auto;padding:12px 12px 90px;display:flex;flex-direction:column;gap:12px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+h1{font-size:20px;margin:0;line-height:1.15}
+.top select{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 10px;max-width:50%}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.lbl{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.colors{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.colors button{min-height:58px;border-radius:12px;border:3px solid transparent;font-weight:700;font-size:18px;cursor:pointer;opacity:.45}
+.colors button[aria-pressed="true"]{opacity:1;border-color:var(--ink)}
+.c-Син{background:var(--blue);color:#fff}.c-Жълт{background:var(--yellow);color:#201a00}.c-Зелен{background:var(--green);color:#fff}
+.prog{font-size:14px;color:var(--muted)}
+.prog b{color:var(--ink)}
+.picked{display:flex;align-items:center;gap:10px;border:2px solid var(--ink);border-radius:12px;padding:10px}
+.picked .txt{flex:1;min-width:0}
+.num{flex:none;min-width:44px;height:44px;padding:0 6px;border-radius:22px;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:700}
+.st{font-weight:600;overflow-wrap:anywhere}
+.sub{font-size:13px;color:var(--muted)}
+.btn{min-height:48px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:600;cursor:pointer}
+.btn.small{min-height:40px;font-size:14px}
+.tools{display:flex;gap:8px}
+.tools input{flex:1;min-width:0}
+input[type=text],input[type=search]{width:100%;min-height:52px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:#fff}
+input.big{font-size:24px;font-weight:700;letter-spacing:.04em;min-height:60px}
+input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-offset:1px}
+.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow:auto}
+.row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 10px;cursor:pointer}
+.row.done{background:#eef0ee}
+.row .txt{flex:1;min-width:0}
+.dist{flex:none;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.badges{display:inline-flex;gap:4px;vertical-align:middle}
+.bd{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);display:inline-block}
+.bd.Син.on{background:var(--blue);border-color:var(--blue)}.bd.Жълт.on{background:var(--yellow);border-color:var(--yellow)}.bd.Зелен.on{background:var(--green);border-color:var(--green)}
+.field{display:flex;flex-direction:column;gap:4px}
+.kb{display:flex;gap:8px;align-items:stretch}
+.kb input{flex:1;min-width:0}
+.kb button{flex:none;width:58px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:700;cursor:pointer}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px}
+.chk input{width:24px;height:24px}
+.save{min-height:64px;border:0;border-radius:14px;background:var(--ok);color:#fff;font-size:20px;font-weight:700;cursor:pointer}
+.save:disabled{opacity:.5}
+.msg{border-radius:10px;padding:10px 12px;font-weight:600}
+.msg.warn{background:#fff1d6;color:var(--warn)}.msg.bad{background:#fde4e1;color:var(--bad)}.msg.ok{background:#dff1e6;color:var(--ok)}
+.rec{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding-top:8px}
+.rec:first-of-type{border-top:0;padding-top:0}
+.rec .txt{flex:1;min-width:0}
+.dot{width:16px;height:16px;border-radius:50%;flex:none}
+.dot.Син{background:var(--blue)}.dot.Жълт{background:var(--yellow)}.dot.Зелен{background:var(--green)}
+.del{border:1px solid var(--line);background:#fff;border-radius:8px;min-height:40px;padding:0 10px;color:var(--bad);font-weight:600;cursor:pointer}
+.pending{color:var(--warn);font-weight:600}
+.queue{position:fixed;left:0;right:0;bottom:0;background:#fff1d6;color:var(--warn);padding:10px 14px;font-weight:600;text-align:center;border-top:1px solid #e5c98a}
+.empty{color:var(--muted);text-align:center;padding:12px}
+.mapwrap{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+#map{height:46vh;min-height:280px;max-height:460px;background:#e6e9e4}
+.mebtn{position:absolute;right:10px;bottom:22px;z-index:500;width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3);cursor:pointer;display:grid;place-items:center}
+.mebtn svg{width:24px;height:24px}
+.pin{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:700 13px system-ui,sans-serif;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.pin.done{background:#9aa39d;color:#fff;opacity:.85}
+.pin.sel{outline:4px solid var(--ink);outline-offset:1px;transform:scale(1.2)}
+.me{width:20px;height:20px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 2px rgba(26,115,232,.45),0 1px 4px rgba(0,0,0,.5)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:14px;height:14px;border-radius:50%;display:inline-block}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <h1>Смяна на контейнери</h1>
+    <select id="driver" aria-label="Шофьор"></select>
+  </div>
+
+  <div id="loading" class="card"><div class="empty">Зареждане…</div></div>
+
+  <div id="main" hidden>
+    <div class="card">
+      <div class="lbl">Какъв цвят сменяте днес</div>
+      <div class="colors" id="colors"></div>
+      <div class="prog" id="prog"></div>
+    </div>
+
+    <div class="card" id="pointCard" style="margin-top:12px">
+      <div class="lbl">Точка</div>
+      <div id="mapWrap" class="mapwrap" hidden>
+        <div id="map"></div>
+        <button class="mebtn" id="meBtn" type="button" title="Покажи къде съм" aria-label="Покажи къде съм"><svg viewBox="0 0 24 24" fill="none" stroke="#1a73e8" stroke-width="2.2"><circle cx="12" cy="12" r="4" fill="#1a73e8"/><circle cx="12" cy="12" r="8"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg></button>
+      </div>
+      <div id="legend" class="legend" hidden><span><i id="lgTodo"></i>за смяна</span><span><i style="background:#9aa39d"></i>сменена</span><span><i style="background:#1a73e8"></i>вие</span></div>
+      <div id="picked" class="picked" hidden>
+        <span class="num" id="pNum"></span>
+        <span class="txt"><span class="st" id="pSt"></span><br><span class="sub" id="pSub"></span></span>
+        <button class="btn small" id="change" type="button">Смени</button>
+      </div>
+      <div id="chooser">
+        <div class="tools">
+          <input type="search" id="q" placeholder="Търси по номер или улица" autocomplete="off">
+        </div>
+        <label class="chk"><input type="checkbox" id="hideDone"> Скрий вече сменените за този цвят</label>
+        <div class="sub" id="gpsInfo"></div>
+        <ul class="list" id="list"></ul>
+      </div>
+      <div id="freePlace" class="field" hidden>
+        <span class="sub">Още няма заредени точки. Напишете улицата / мястото.</span>
+        <input type="text" id="place" placeholder="Улица, номер" autocomplete="off">
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:12px">
+      <div class="field">
+        <label class="lbl" for="old">Стар номер (който и да е от точката)</label>
+        <div class="kb"><input class="big" type="text" id="old" inputmode="numeric" autocomplete="off" autocapitalize="characters">
+          <button type="button" id="kbToggle" title="Смяна на клавиатурата">АБВ</button></div>
+      </div>
+      <label class="chk"><input type="checkbox" id="noOld"> Старият номер липсва или не се чете</label>
+      <div class="field">
+        <label class="lbl" for="nw" id="nwLbl">Нов номер</label>
+        <input class="big" type="text" id="nw" inputmode="numeric" autocomplete="off" autocapitalize="characters">
+      </div>
+      <div class="field">
+        <label class="lbl" for="note">Бележка (по желание)</label>
+        <input type="text" id="note" autocomplete="off">
+      </div>
+      <div id="msg" class="msg" hidden role="status"></div>
+      <button class="save" id="save" type="button">Запиши смяната</button>
+    </div>
+
+    <div class="card" style="margin-top:12px">
+      <div class="lbl">Моите смени днес</div>
+      <div id="recent"></div>
+    </div>
+  </div>
+</div>
+<div class="queue" id="queue" hidden></div>
+
+<script>
+(function () {
+  'use strict';
+  var COLORS = ['Син', 'Жълт', 'Зелен'];
+  var PLURAL = { 'Син': 'сини', 'Жълт': 'жълти', 'Зелен': 'зелени' };
+  var $ = function (id) { return document.getElementById(id); };
+  var LS = {
+    get: function (k, d) { try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  };
+
+  // ---- връзка с Google таблицата (Apps Script, адресът е в config.js) ----
+  var CFG = window.SMYANA_CONFIG || {};
+  var API = String(CFG.apiUrl || '').trim();
+  function api(body) {
+    if (!API) return Promise.reject(new Error('no-api'));
+    var ctl = new AbortController(), timer = setTimeout(function () { ctl.abort(); }, 25000);
+    var opt = { redirect: 'follow', cache: 'no-store', signal: ctl.signal };
+    var url = API;
+    if (body) { opt.method = 'POST'; opt.body = JSON.stringify(body); } else url += '?action=data&t=' + Date.now();
+    return fetch(url, opt).then(function (r) { return r.json(); }).then(function (j) {
+      clearTimeout(timer);
+      if (!j || !j.ok) throw new Error(j && j.error || 'Грешка в таблицата');
+      return j;
+    }, function (e) { clearTimeout(timer); throw e; });
+  }
+  function call(fn, arg) {
+    if (fn === 'getData') return api(null);
+    if (fn === 'saveSwap') return api({ action: 'save', rec: arg });
+    return api({ action: 'delete', id: arg });
+  }
+
+  var state = {
+    drivers: CFG.drivers || [], points: window.POINTS || [], swaps: [],
+    driver: LS.get('sm.driver', ''), color: LS.get('sm.color', 'Син'),
+    hideDone: LS.get('sm.hideDone', false),
+    point: null, pos: null, confirmDup: null,
+    queue: LS.get('sm.queue', [])
+  };
+
+  // ---- помощни ----
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function norm(s) { return String(s || '').trim().toUpperCase().replace(/\s+/g, ''); }
+  function dist(a, b) {
+    if (!a || !b || b.lat == null || b.lon == null) return null;
+    var R = 6371000, r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+    var x = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * R * Math.asin(Math.sqrt(x));
+  }
+  function fmtDist(m) { return m == null ? '' : m < 1000 ? Math.round(m / 10) * 10 + ' м' : (m / 1000).toFixed(1).replace('.', ',') + ' км'; }
+  function hm(t) { var d = new Date(t); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+  function allSwaps() {
+    var ids = {}; state.swaps.forEach(function (s) { ids[s.id] = 1; });
+    return state.swaps.concat(state.queue.filter(function (q) { return !ids[q.id]; }).map(function (q) { var c = Object.assign({}, q); c.pending = true; return c; }));
+  }
+  function doneMap() {
+    var m = {};
+    allSwaps().forEach(function (s) { if (!s.code) return; (m[s.code] = m[s.code] || {})[s.color] = true; });
+    return m;
+  }
+  function showMsg(kind, text) { var m = $('msg'); m.className = 'msg ' + kind; m.textContent = text; m.hidden = false; }
+  function hideMsg() { $('msg').hidden = true; }
+
+  // ---- изчертаване ----
+  function renderDrivers(fromSheet) {
+    var s = $('driver'); s.textContent = '';
+    var o = el('option', '', 'Кой си?'); o.value = ''; s.appendChild(o);
+    state.drivers.forEach(function (d) { var x = el('option', '', d); x.value = d; s.appendChild(x); });
+    var known = state.drivers.indexOf(state.driver) >= 0;
+    if (!known && fromSheet) state.driver = ''; // името е махнато от листа „Шофьори“
+    s.value = known ? state.driver : '';
+  }
+  function renderColors() {
+    var box = $('colors'); box.textContent = '';
+    COLORS.forEach(function (c) {
+      var b = el('button', 'c-' + c, c); b.type = 'button'; b.setAttribute('aria-pressed', String(c === state.color));
+      b.onclick = function () { state.color = c; LS.set('sm.color', c); state.confirmDup = null; hideMsg(); render(); };
+      box.appendChild(b);
+    });
+    $('nwLbl').textContent = 'Нов ' + state.color.toLowerCase() + ' номер';
+    $('save').className = 'save';
+  }
+  function renderProg() {
+    var all = allSwaps().filter(function (s) { return s.color === state.color; });
+    var p = $('prog'); p.textContent = '';
+    p.appendChild(document.createTextNode('Сменени ' + PLURAL[state.color] + ': '));
+    p.appendChild(el('b', '', String(all.length)));
+    if (state.points.length) {
+      var dm = doneMap(), n = state.points.filter(function (pt) { return dm[pt.code] && dm[pt.code][state.color]; }).length;
+      p.appendChild(document.createTextNode(' · точки: '));
+      p.appendChild(el('b', '', n + ' от ' + state.points.length));
+    }
+  }
+  function badges(code, dm) {
+    var w = el('span', 'badges');
+    COLORS.forEach(function (c) { var i = el('i', 'bd ' + c + (dm[code] && dm[code][c] ? ' on' : '')); i.title = c; w.appendChild(i); });
+    return w;
+  }
+  function renderPoint() {
+    var has = state.points.length > 0;
+    $('freePlace').hidden = has;
+    $('chooser').hidden = !has || !!state.point;
+    $('picked').hidden = !state.point;
+    if (state.point) {
+      $('pNum').textContent = state.point.n || '•';
+      $('pSt').textContent = state.point.st;
+      var d = dist(state.pos, state.point);
+      $('pSub').textContent = d == null ? '' : 'на ' + fmtDist(d) + ' от вас';
+    }
+    if (!has || state.point) return;
+    var q = $('q').value.trim().toLowerCase(), dm = doneMap();
+    var rows = state.points.map(function (p) { return { p: p, d: dist(state.pos, p) }; })
+      .filter(function (r) {
+        if (state.hideDone && dm[r.p.code] && dm[r.p.code][state.color]) return false;
+        return !q || r.p.n.toLowerCase() === q || r.p.st.toLowerCase().indexOf(q) >= 0 || r.p.n.toLowerCase().indexOf(q) === 0;
+      });
+    if (state.pos) rows.sort(function (a, b) { return (a.d == null ? 1e12 : a.d) - (b.d == null ? 1e12 : b.d); });
+    var ul = $('list'); ul.textContent = '';
+    rows.slice(0, 60).forEach(function (r) {
+      var li = el('li'), b = el('button', 'row' + (dm[r.p.code] && dm[r.p.code][state.color] ? ' done' : '')); b.type = 'button';
+      b.appendChild(el('span', 'num', r.p.n || '•'));
+      var t = el('span', 'txt'); t.appendChild(el('span', 'st', r.p.st)); t.appendChild(el('br')); t.appendChild(badges(r.p.code, dm));
+      b.appendChild(t); b.appendChild(el('span', 'dist', fmtDist(r.d)));
+      b.onclick = function () { pick(r.p); };
+      li.appendChild(b); ul.appendChild(li);
+    });
+    if (!rows.length) ul.appendChild(el('li', 'empty', 'Няма такава точка.'));
+    $('gpsInfo').textContent = state.pos ? 'Подредени от най-близката.' : 'Без GPS – подредени по списък. ';
+  }
+  function renderRecent() {
+    var box = $('recent'); box.textContent = '';
+    var today = new Date().toDateString();
+    var mine = allSwaps().filter(function (s) { return s.driver === state.driver && new Date(s.t).toDateString() === today; })
+      .sort(function (a, b) { return b.t - a.t; });
+    if (!mine.length) { box.appendChild(el('div', 'empty', 'Още няма записани смени днес.')); return; }
+    mine.forEach(function (s) {
+      var r = el('div', 'rec'); r.appendChild(el('span', 'dot ' + s.color));
+      var t = el('span', 'txt');
+      t.appendChild(el('span', 'st', (s.old || '—') + ' → ' + s.nw));
+      t.appendChild(el('br'));
+      t.appendChild(el('span', 'sub', hm(s.t) + ' · ' + (s.n ? 'т. ' + s.n + ' · ' : '') + (s.st || '')));
+      if (s.pending) { t.appendChild(el('br')); t.appendChild(el('span', 'pending', 'чака връзка')); }
+      r.appendChild(t);
+      var d = el('button', 'del', 'Изтрий'); d.type = 'button';
+      d.onclick = function () {
+        if (d.dataset.sure !== '1') { d.dataset.sure = '1'; d.textContent = 'Сигурно?'; setTimeout(function () { d.dataset.sure = ''; d.textContent = 'Изтрий'; }, 4000); return; }
+        removeSwap(s);
+      };
+      r.appendChild(d); box.appendChild(r);
+    });
+  }
+  function renderQueue() {
+    var q = $('queue'); q.hidden = !state.queue.length;
+    q.textContent = state.queue.length ? 'Чакат изпращане: ' + state.queue.length + (API ? ' – ще се изпратят сами, щом има връзка.' : ' – таблицата още не е свързана.') : '';
+  }
+  function render() { renderColors(); renderProg(); renderPoint(); renderMap(); renderRecent(); renderQueue(); }
+  function pick(p) {
+    state.point = p; hideMsg(); renderPoint(); renderMap();
+    if (map && p.lat != null && p.lon != null) map.panTo([p.lat, p.lon]);
+    $('old').focus();
+  }
+
+  // ---- карта (OpenStreetMap – работи и на Huawei) ----
+  var map = null, markers = {}, meMarker = null, meCircle = null, CSSCOL = { 'Син': '#1d5fc2', 'Жълт': '#e9b400', 'Зелен': '#23884a' };
+  function hasLL(p) { return p.lat != null && p.lon != null; }
+  function pinIcon(p, dm) {
+    var done = dm[p.code] && dm[p.code][state.color], sel = state.point && state.point.code === p.code;
+    var d = el('div', 'pin' + (done ? ' done' : ' c-' + state.color) + (sel ? ' sel' : ''), p.n);
+    return L.divIcon({ className: '', html: d.outerHTML, iconSize: [32, 32], iconAnchor: [16, 16] });
+  }
+  function initMap() {
+    var pts = state.points.filter(hasLL);
+    if (!window.L || !pts.length) return;
+    $('mapWrap').hidden = false; $('legend').hidden = false;
+    map = L.map('map');
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+    var dm = doneMap();
+    pts.forEach(function (p) {
+      var m = L.marker([p.lat, p.lon], { icon: pinIcon(p, dm), title: p.st }).addTo(map);
+      m.on('click', function () { pick(p); });
+      markers[p.code] = m;
+    });
+    map.fitBounds(pts.map(function (p) { return [p.lat, p.lon]; }), { padding: [24, 24], maxZoom: 17 });
+  }
+  function renderMap() {
+    if (!map) return;
+    $('lgTodo').style.background = CSSCOL[state.color];
+    var dm = doneMap();
+    state.points.forEach(function (p) {
+      var m = markers[p.code]; if (!m) return;
+      m.setIcon(pinIcon(p, dm));
+      m.setZIndexOffset(state.point && state.point.code === p.code ? 1000 : 0);
+    });
+  }
+  function renderMe(acc, first) {
+    if (!map || !state.pos) return;
+    var ll = [state.pos.lat, state.pos.lon];
+    if (!meMarker) {
+      meCircle = L.circle(ll, { radius: acc || 30, color: '#1a73e8', weight: 1, fillOpacity: .12, interactive: false }).addTo(map);
+      meMarker = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [20, 20], iconAnchor: [10, 10] }), interactive: false, zIndexOffset: 2000 }).addTo(map);
+    } else { meMarker.setLatLng(ll); meCircle.setLatLng(ll); meCircle.setRadius(acc || 30); }
+    if (first) {
+      var near = state.points.some(function (p) { var d = dist(state.pos, p); return d != null && d < 3000; });
+      if (near) map.setView(ll, 17); // далеч от района картата остава върху точките
+    }
+  }
+
+  // ---- запис ----
+  function save() {
+    hideMsg();
+    var old = norm($('old').value), nw = norm($('nw').value), noOld = $('noOld').checked;
+    if (!state.driver) return showMsg('bad', 'Изберете кой сте (горе вдясно).');
+    if (state.points.length && !state.point) return showMsg('bad', 'Изберете точката.');
+    if (!state.points.length && !$('place').value.trim()) return showMsg('bad', 'Напишете улицата / мястото.');
+    if (!old && !noOld) return showMsg('bad', 'Напишете стария номер или отметнете, че не се чете.');
+    if (!nw) return showMsg('bad', 'Напишете новия номер.');
+    if (old && old === nw) return showMsg('bad', 'Старият и новият номер са еднакви.');
+    var dup = allSwaps().filter(function (s) { return norm(s.nw) === nw; })[0];
+    if (dup && state.confirmDup !== nw) {
+      state.confirmDup = nw;
+      return showMsg('warn', 'Нов номер ' + nw + ' вече е записан' + (dup.st ? ' на ' + (dup.n ? 'т. ' + dup.n + ', ' : '') + dup.st : '') + '. Натиснете пак „Запиши“, ако е вярно.');
+    }
+    state.confirmDup = null;
+    var p = state.point;
+    var rec = {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), t: Date.now(),
+      driver: state.driver, color: state.color,
+      code: p ? p.code : '', n: p ? p.n : '', st: p ? p.st : $('place').value.trim(),
+      old: old, nw: nw, note: $('note').value.trim(),
+      lat: state.pos ? state.pos.lat : null, lon: state.pos ? state.pos.lon : null
+    };
+    state.queue.push(rec); LS.set('sm.queue', state.queue);
+    $('old').value = ''; $('nw').value = ''; $('note').value = ''; $('noOld').checked = false; $('old').disabled = false;
+    state.point = null; $('q').value = '';
+    render();
+    showMsg('ok', 'Записано: ' + (old || '—') + ' → ' + nw + ' (' + rec.color.toLowerCase() + ').');
+    flush();
+  }
+  var flushing = false;
+  function flush() {
+    if (flushing || !state.queue.length) return;
+    flushing = true;
+    var rec = state.queue[0];
+    call('saveSwap', rec).then(function () {
+      state.queue = state.queue.filter(function (q) { return q.id !== rec.id; }); LS.set('sm.queue', state.queue);
+      if (!state.swaps.some(function (s) { return s.id === rec.id; })) state.swaps.push(rec);
+      flushing = false; renderRecent(); renderQueue(); flush();
+    }, function () { flushing = false; renderQueue(); });
+  }
+  function removeSwap(s) {
+    if (s.pending) {
+      state.queue = state.queue.filter(function (q) { return q.id !== s.id; }); LS.set('sm.queue', state.queue); render(); return;
+    }
+    call('deleteSwap', s.id).then(function () {
+      state.swaps = state.swaps.filter(function (x) { return x.id !== s.id; }); render();
+    }, function () { showMsg('bad', 'Няма връзка – записът не е изтрит. Опитайте пак.'); });
+  }
+
+  // ---- GPS: следи местоположението, докато приложението е отворено ----
+  var watching = false, lastList = null;
+  function locate() {
+    if (state.pos && map) map.setView([state.pos.lat, state.pos.lon], Math.max(map.getZoom(), 17));
+    if (watching) return;
+    if (!navigator.geolocation) { $('gpsInfo').textContent = 'Телефонът не дава местоположение.'; return; }
+    watching = true;
+    $('gpsInfo').textContent = 'Търся местоположението…';
+    navigator.geolocation.watchPosition(function (g) {
+      var first = !state.pos;
+      state.pos = { lat: g.coords.latitude, lon: g.coords.longitude };
+      renderMe(g.coords.accuracy, first);
+      if (!lastList || dist(lastList, state.pos) > 25) { lastList = state.pos; renderPoint(); }
+    }, function () {
+      watching = false;
+      if (!state.pos) $('gpsInfo').textContent = 'Няма достъп до GPS – разрешете местоположението или изберете точката от списъка.';
+    }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 });
+  }
+
+  // ---- събития ----
+  $('driver').onchange = function () { state.driver = this.value; LS.set('sm.driver', state.driver); renderRecent(); };
+  $('change').onclick = function () { state.point = null; renderPoint(); renderMap(); };
+  $('q').oninput = renderPoint;
+  $('meBtn').onclick = locate;
+  $('hideDone').checked = state.hideDone;
+  $('hideDone').onchange = function () { state.hideDone = this.checked; LS.set('sm.hideDone', state.hideDone); renderPoint(); };
+  $('noOld').onchange = function () { $('old').disabled = this.checked; if (this.checked) $('old').value = ''; };
+  $('kbToggle').onclick = function () {
+    var num = $('old').getAttribute('inputmode') === 'numeric';
+    ['old', 'nw'].forEach(function (id) { $(id).setAttribute('inputmode', num ? 'text' : 'numeric'); });
+    this.textContent = num ? '123' : 'АБВ'; $('old').disabled ? $('nw').focus() : $('old').focus();
+  };
+  $('save').onclick = save;
+  window.addEventListener('online', flush);
+  setInterval(flush, 30000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { refresh().then(flush); if (!watching) locate(); } });
+
+  // ---- старт ----
+  function refresh() {
+    return call('getData').then(function (d) {
+      if (d.drivers && d.drivers.length) { state.drivers = d.drivers; renderDrivers(true); }
+      state.swaps = d.swaps || []; render();
+    }, function () {});
+  }
+  $('loading').hidden = true; $('main').hidden = false;
+  renderDrivers(); initMap(); render(); locate();
+  refresh().then(flush);
+  setInterval(function () { if (!document.hidden) refresh(); }, 60000);
+})();
+</script>
+</body>
+</html>
