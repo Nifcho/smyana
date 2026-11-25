@@ -379,13 +379,26 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
       driver: state.driver, color: state.color,
       code: p ? p.code : '', n: p ? p.n : '', st: p ? p.st : $('place').value.trim(),
       old: old, nw: nw, note: $('note').value.trim(),
-      lat: state.pos ? state.pos.lat : null, lon: state.pos ? state.pos.lon : null
+      lat: null, lon: null, acc: null, dist: null
     };
+    // координатите се взимат в момента на записа, за да са от мястото на смяната
+    var btn = $('save'); btn.disabled = true; btn.textContent = 'Взимам GPS…';
+    freshPos().then(function (pos) {
+      btn.disabled = false; btn.textContent = 'Запиши смяната';
+      if (pos) {
+        rec.lat = pos.lat; rec.lon = pos.lon; rec.acc = pos.acc == null ? null : Math.round(pos.acc);
+        var dd = p ? dist(pos, p) : null; rec.dist = dd == null ? null : Math.round(dd);
+      }
+      commit(rec, old, nw);
+    });
+  }
+  function commit(rec, old, nw) {
     state.queue.push(rec); LS.set('sm.queue', state.queue);
     $('old').value = ''; $('nw').value = ''; $('note').value = ''; $('noOld').checked = false; $('old').disabled = false;
     state.point = null; $('q').value = '';
     render();
-    showMsg('ok', 'Записано: ' + (old || '—') + ' → ' + nw + ' (' + rec.color.toLowerCase() + ').');
+    if (rec.lat == null) showMsg('warn', 'Записано: ' + (old || '—') + ' → ' + nw + ', но БЕЗ координати – телефонът не даде GPS. Проверете дали местоположението е включено.');
+    else showMsg('ok', 'Записано: ' + (old || '—') + ' → ' + nw + ' (' + rec.color.toLowerCase() + '), GPS ±' + (rec.acc == null ? '?' : rec.acc) + ' м.');
     flush();
   }
   var flushing = false;
@@ -408,6 +421,21 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
     }, function () { showMsg('bad', 'Няма връзка – записът не е изтрит. Опитайте пак.'); });
   }
 
+  // Позиция за запис: скорошната от следенето, иначе нова заявка към телефона.
+  // Стара позиция (над 2 минути) не се записва – може да е от предишната точка.
+  function freshPos() {
+    return new Promise(function (res) {
+      var ok = function (maxAge) { return state.pos && state.pos.ts && Date.now() - state.pos.ts <= maxAge ? state.pos : null; };
+      if (ok(20000) || !navigator.geolocation) return res(ok(20000));
+      var done = false, fin = function () { if (!done) { done = true; res(ok(120000)); } };
+      setTimeout(fin, 11000);
+      navigator.geolocation.getCurrentPosition(function (g) {
+        state.pos = { lat: g.coords.latitude, lon: g.coords.longitude, acc: g.coords.accuracy, ts: Date.now() };
+        renderMe(g.coords.accuracy, false); fin();
+      }, fin, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+    });
+  }
+
   // ---- GPS: следи местоположението, докато приложението е отворено ----
   var watching = false, lastList = null;
   function locate() {
@@ -418,7 +446,7 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
     $('gpsInfo').textContent = 'Търся местоположението…';
     navigator.geolocation.watchPosition(function (g) {
       var first = !state.pos;
-      state.pos = { lat: g.coords.latitude, lon: g.coords.longitude };
+      state.pos = { lat: g.coords.latitude, lon: g.coords.longitude, acc: g.coords.accuracy, ts: Date.now() };
       renderMe(g.coords.accuracy, first);
       if (!lastList || dist(lastList, state.pos) > 25) { lastList = state.pos; renderPoint(); }
     }, function () {

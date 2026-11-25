@@ -20,7 +20,7 @@ var T_SWAPS = 'Смени';
 var T_POINTS = 'Точки';
 var T_DRIVERS = 'Шофьори';
 var SWAP_HEAD = ['Дата и час', 'Шофьор', 'Цвят', 'Точка №', 'Адрес', 'Стар номер', 'Нов номер',
-  'Бележка', 'GPS ширина', 'GPS дължина', 'Код на точката', 'ID на записа'];
+  'Бележка', 'GPS ширина', 'GPS дължина', 'Код на точката', 'ID на записа', 'GPS точност (м)', 'Метри до точката'];
 var POINT_HEAD = ['Код', 'Точка №', 'Адрес', 'Ширина', 'Дължина', 'Нов син №', 'Нов жълт №', 'Нов зелен №'];
 var COLORS = { 'Син': 1, 'Жълт': 1, 'Зелен': 1 };
 
@@ -93,7 +93,8 @@ function saveSwap_(ss, r) {
     sh.getRange(row, 4, 1, 4).setNumberFormat('@');
     sh.getRange(row, 1, 1, SWAP_HEAD.length).setValues([[
       new Date(r.t || Date.now()), txt_(r.driver), r.color, txt_(r.n), txt_(r.st), txt_(r.old), txt_(r.nw),
-      txt_(r.note), r.lat == null ? '' : r.lat, r.lon == null ? '' : r.lon, txt_(r.code), txt_(r.id)
+      txt_(r.note), r.lat == null ? '' : r.lat, r.lon == null ? '' : r.lon, txt_(r.code), txt_(r.id),
+      r.acc == null ? '' : r.acc, r.dist == null ? '' : r.dist
     ]]);
     sh.getRange(row, 1).setNumberFormat('dd.mm.yyyy hh:mm');
     if (r.code) rebuildPoint_(ss, r.code);
