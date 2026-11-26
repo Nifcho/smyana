@@ -10,7 +10,7 @@
 // Версия на приложението. При всяка промяна се сменя тук, в version.json и в ?v= по-долу.
 // При отваряне (и при връщане към приложението) се сверява с version.json на сървъра;
 // ако там има по-нова, страницата се презарежда с нея вместо със запазеното в телефона копие.
-var SMYANA_BUILD = '2026-11-26.1';
+var SMYANA_BUILD = '2026-11-26.2';
 function smyanaCheckVersion(canReload) {
   fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
     if (!j || !j.v || j.v === SMYANA_BUILD) return;
@@ -25,8 +25,8 @@ smyanaCheckVersion();
 </script>
 <link rel="stylesheet" href="lib/leaflet/leaflet.css">
 <script src="lib/leaflet/leaflet.js"></script>
-<script src="config.js?v=2026-11-26.1"></script>
-<script src="points.js?v=2026-11-26.1"></script>
+<script src="config.js?v=2026-11-26.2"></script>
+<script src="points.js?v=2026-11-26.2"></script>
 <style>
 :root{--bg:#f1f2f0;--card:#fff;--ink:#16191b;--muted:#5d666b;--line:#d5d9d6;--ok:#17663f;--warn:#a45a00;--bad:#b3261e;
   --blue:#1d5fc2;--yellow:#e9b400;--green:#23884a}
@@ -45,6 +45,11 @@ h1{font-size:20px;margin:0;line-height:1.15}
 .colors button{min-height:58px;border-radius:12px;border:3px solid transparent;font-weight:700;font-size:18px;cursor:pointer;opacity:.45}
 .colors button[aria-pressed="true"]{opacity:1;border-color:var(--ink)}
 .c-Син{background:var(--blue);color:#fff}.c-Жълт{background:var(--yellow);color:#201a00}.c-Зелен{background:var(--green);color:#fff}
+.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.modes button{min-height:54px;border-radius:12px;border:2px solid var(--line);background:var(--card);font-weight:700;font-size:15px;line-height:1.15;cursor:pointer;padding:4px}
+.modes button[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.took{background:#fff1d6;color:var(--warn);border-radius:10px;padding:10px 12px;font-weight:600}
+.wait{color:var(--warn);font-weight:600}
 .prog{font-size:14px;color:var(--muted)}
 .prog b{color:var(--ink)}
 .picked{display:flex;align-items:center;gap:10px;border:2px solid var(--ink);border-radius:12px;padding:10px}
@@ -66,6 +71,7 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
 .dist{flex:none;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 .badges{display:inline-flex;gap:4px;vertical-align:middle}
 .bd{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);display:inline-block}
+.bd.Син.half{border-color:var(--blue)}.bd.Жълт.half{border-color:var(--yellow)}.bd.Зелен.half{border-color:var(--green)}
 .bd.Син.on{background:var(--blue);border-color:var(--blue)}.bd.Жълт.on{background:var(--yellow);border-color:var(--yellow)}.bd.Зелен.on{background:var(--green);border-color:var(--green)}
 .field{display:flex;flex-direction:column;gap:4px}
 .kb{display:flex;gap:8px;align-items:stretch}
@@ -92,6 +98,8 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
 .mebtn svg{width:24px;height:24px}
 .pin{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:700 13px system-ui,sans-serif;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5)}
 .pin.done{background:#9aa39d;color:#fff;opacity:.85}
+.pin.taken{background:#fff;color:#16191b;border-width:4px;border-style:solid}
+.pin.t-Син{border-color:var(--blue)}.pin.t-Жълт{border-color:var(--yellow)}.pin.t-Зелен{border-color:var(--green)}
 .pin.sel{outline:4px solid var(--ink);outline-offset:1px;transform:scale(1.2)}
 .me{width:20px;height:20px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 2px rgba(26,115,232,.45),0 1px 4px rgba(0,0,0,.5)}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
@@ -110,7 +118,9 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
 
   <div id="main" hidden>
     <div class="card">
-      <div class="lbl">Какъв цвят сменяте днес</div>
+      <div class="lbl">Какво правите</div>
+      <div class="modes" id="modes"></div>
+      <div class="lbl">Какъв цвят</div>
       <div class="colors" id="colors"></div>
       <div class="prog" id="prog"></div>
     </div>
@@ -121,7 +131,7 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
         <div id="map"></div>
         <button class="mebtn" id="meBtn" type="button" title="Покажи къде съм" aria-label="Покажи къде съм"><svg viewBox="0 0 24 24" fill="none" stroke="#1a73e8" stroke-width="2.2"><circle cx="12" cy="12" r="4" fill="#1a73e8"/><circle cx="12" cy="12" r="8"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg></button>
       </div>
-      <div id="legend" class="legend" hidden><span><i id="lgTodo"></i>за смяна</span><span><i style="background:#9aa39d"></i>сменена</span><span><i style="background:#1a73e8"></i>вие</span></div>
+      <div id="legend" class="legend" hidden><span><i id="lgTodo"></i>за смяна</span><span><i id="lgTaken" style="background:#fff;border:3px solid #999"></i>взет, чака нов</span><span><i style="background:#9aa39d"></i>сменена</span><span><i style="background:#1a73e8"></i>вие</span></div>
       <div id="picked" class="picked" hidden>
         <span class="num" id="pNum"></span>
         <span class="txt"><span class="st" id="pSt"></span><br><span class="sub" id="pSub"></span></span>
@@ -142,13 +152,14 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
     </div>
 
     <div class="card" style="margin-top:12px">
-      <div class="field">
-        <label class="lbl" for="old">Стар номер (който и да е от точката)</label>
+      <div id="tookInfo" class="took" hidden></div>
+      <div class="field" id="oldField">
+        <label class="lbl" for="old" id="oldLbl">Стар номер (който и да е от точката)</label>
         <div class="kb"><input class="big" type="text" id="old" inputmode="numeric" autocomplete="off" autocapitalize="characters">
           <button type="button" id="kbToggle" title="Смяна на клавиатурата">АБВ</button></div>
       </div>
-      <label class="chk"><input type="checkbox" id="noOld"> Старият номер липсва или не се чете</label>
-      <div class="field">
+      <label class="chk" id="noOldRow"><input type="checkbox" id="noOld"> Старият номер липсва или не се чете</label>
+      <div class="field" id="nwField">
         <label class="lbl" for="nw" id="nwLbl">Нов номер</label>
         <input class="big" type="text" id="nw" inputmode="numeric" autocomplete="off" autocapitalize="characters">
       </div>
@@ -161,12 +172,12 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
     </div>
 
     <div class="card" style="margin-top:12px">
-      <div class="lbl">Моите смени днес</div>
+      <div class="lbl">Моите записи днес</div>
       <div id="recent"></div>
     </div>
   </div>
 </div>
-<div class="sub" style="text-align:center;padding:0 0 70px">версия 2026-11-26.1</div>
+<div class="sub" style="text-align:center;padding:0 0 70px">версия 2026-11-26.2</div>
 <div class="queue" id="queue" hidden></div>
 
 <script>
@@ -204,7 +215,7 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
   var state = {
     drivers: CFG.drivers || [], points: window.POINTS || [], swaps: [],
     driver: LS.get('sm.driver', ''), color: LS.get('sm.color', 'Син'),
-    hideDone: LS.get('sm.hideDone', false),
+    hideDone: LS.get('sm.hideDone', false), mode: LS.get('sm.mode', 'take'),
     point: null, pos: null, confirmDup: null,
     queue: LS.get('sm.queue', [])
   };
@@ -220,15 +231,33 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
   }
   function fmtDist(m) { return m == null ? '' : m < 1000 ? Math.round(m / 10) * 10 + ' м' : (m / 1000).toFixed(1).replace('.', ',') + ' км'; }
   function hm(t) { var d = new Date(t); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+  // „взет“ в колоната за нов номер = старият контейнер е вдигнат, новият още не е поставен
+  var TAKEN = 'взет';
+  var MODES = [['take', 'Взимам стар'], ['put', 'Поставям нов'], ['swap', 'Смяна наведнъж']];
+  var SAVE_TXT = { take: 'Запиши взимането', put: 'Запиши поставянето', swap: 'Запиши смяната' };
+  function isTaken(s) { return String(s.nw || '').trim().toLowerCase() === TAKEN; }
   function allSwaps() {
-    var ids = {}; state.swaps.forEach(function (s) { ids[s.id] = 1; });
-    return state.swaps.concat(state.queue.filter(function (q) { return !ids[q.id]; }).map(function (q) { var c = Object.assign({}, q); c.pending = true; return c; }));
+    var ids = {}, del = {};
+    state.swaps.forEach(function (s) { ids[s.id] = 1; });
+    state.queue.forEach(function (q) { if (q.op === 'del') del[q.id] = 1; });
+    return state.swaps.filter(function (s) { return !del[s.id]; })
+      .concat(state.queue.filter(function (q) { return !q.op && !ids[q.id]; }).map(function (q) { var c = Object.assign({}, q); c.pending = true; return c; }));
   }
+  // състояние на всяка точка по цвят: 'taken' (взет, чака нов) или 'done' (сменен)
   function doneMap() {
     var m = {};
-    allSwaps().forEach(function (s) { if (!s.code) return; (m[s.code] = m[s.code] || {})[s.color] = true; });
+    allSwaps().forEach(function (s) {
+      if (!s.code) return;
+      var o = m[s.code] = m[s.code] || {};
+      if (isTaken(s)) o[s.color] = 'taken'; else if (o[s.color] !== 'taken') o[s.color] = 'done';
+    });
     return m;
   }
+  function openPickup(code, color) {
+    var l = allSwaps().filter(function (s) { return s.code === code && s.color === color && isTaken(s); });
+    return l.length ? l[l.length - 1] : null;
+  }
+  function dm2(t) { var d = new Date(t); return ('0' + d.getDate()).slice(-2) + '.' + ('0' + (d.getMonth() + 1)).slice(-2) + ' ' + hm(t); }
   function showMsg(kind, text) { var m = $('msg'); m.className = 'msg ' + kind; m.textContent = text; m.hidden = false; }
   function hideMsg() { $('msg').hidden = true; }
 
@@ -250,21 +279,42 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
     });
     $('nwLbl').textContent = 'Нов ' + state.color.toLowerCase() + ' номер';
     $('save').className = 'save';
+    var mb = $('modes'); mb.textContent = '';
+    MODES.forEach(function (m) {
+      var b = el('button', '', m[1]); b.type = 'button'; b.setAttribute('aria-pressed', String(m[0] === state.mode));
+      b.onclick = function () { state.mode = m[0]; LS.set('sm.mode', m[0]); state.confirmDup = null; hideMsg(); render(); };
+      mb.appendChild(b);
+    });
+    renderForm();
+  }
+  // кои полета се виждат според това какво прави шофьорът
+  function renderForm() {
+    var mode = state.mode, pk = mode === 'put' && state.point ? openPickup(state.point.code, state.color) : null;
+    $('save').textContent = SAVE_TXT[mode];
+    $('nwField').hidden = mode === 'take';
+    $('noOldRow').hidden = mode === 'put';
+    $('oldField').hidden = !!(pk && pk.old);
+    $('oldLbl').textContent = mode === 'put' ? 'Стар номер (ако го знаете)' : 'Стар номер (който и да е от точката)';
+    var ti = $('tookInfo'); ti.hidden = !pk;
+    if (pk) ti.textContent = 'Оттук е взет ' + state.color.toLowerCase() + ' контейнер' + (pk.old ? ' № ' + pk.old : ' (без номер)') + ' – ' + dm2(pk.t) + (pk.driver ? ', ' + pk.driver : '') + '.';
   }
   function renderProg() {
     var all = allSwaps().filter(function (s) { return s.color === state.color; });
+    var tk = all.filter(isTaken).length;
     var p = $('prog'); p.textContent = '';
     p.appendChild(document.createTextNode('Сменени ' + PLURAL[state.color] + ': '));
-    p.appendChild(el('b', '', String(all.length)));
+    p.appendChild(el('b', '', String(all.length - tk)));
+    p.appendChild(document.createTextNode(' · взети, чакат нов: '));
+    p.appendChild(el('b', '', String(tk)));
     if (state.points.length) {
-      var dm = doneMap(), n = state.points.filter(function (pt) { return dm[pt.code] && dm[pt.code][state.color]; }).length;
-      p.appendChild(document.createTextNode(' · точки: '));
+      var dm = doneMap(), n = state.points.filter(function (pt) { return dm[pt.code] && dm[pt.code][state.color] === 'done'; }).length;
+      p.appendChild(document.createTextNode(' · сменени точки: '));
       p.appendChild(el('b', '', n + ' от ' + state.points.length));
     }
   }
   function badges(code, dm) {
     var w = el('span', 'badges');
-    COLORS.forEach(function (c) { var i = el('i', 'bd ' + c + (dm[code] && dm[code][c] ? ' on' : '')); i.title = c; w.appendChild(i); });
+    COLORS.forEach(function (c) { var st = dm[code] && dm[code][c], i = el('i', 'bd ' + c + (st === 'done' ? ' on' : st === 'taken' ? ' half' : '')); i.title = c; w.appendChild(i); });
     return w;
   }
   function renderPoint() {
@@ -278,19 +328,25 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
       var d = dist(state.pos, state.point);
       $('pSub').textContent = d == null ? '' : 'на ' + fmtDist(d) + ' от вас';
     }
+    renderForm();
     if (!has || state.point) return;
     var q = $('q').value.trim().toLowerCase(), dm = doneMap();
     var rows = state.points.map(function (p) { return { p: p, d: dist(state.pos, p) }; })
       .filter(function (r) {
-        if (state.hideDone && dm[r.p.code] && dm[r.p.code][state.color]) return false;
+        if (state.hideDone && dm[r.p.code] && dm[r.p.code][state.color] === 'done') return false;
         return !q || r.p.n.toLowerCase() === q || r.p.st.toLowerCase().indexOf(q) >= 0 || r.p.n.toLowerCase().indexOf(q) === 0;
       });
     if (state.pos) rows.sort(function (a, b) { return (a.d == null ? 1e12 : a.d) - (b.d == null ? 1e12 : b.d); });
+    // при поставяне най-отгоре са точките, от които вече е взет контейнер от този цвят
+    var tkn = function (r) { return dm[r.p.code] && dm[r.p.code][state.color] === 'taken' ? 0 : 1; };
+    if (state.mode === 'put') rows = rows.filter(function (r) { return !tkn(r); }).concat(rows.filter(tkn));
     var ul = $('list'); ul.textContent = '';
     rows.slice(0, 60).forEach(function (r) {
-      var li = el('li'), b = el('button', 'row' + (dm[r.p.code] && dm[r.p.code][state.color] ? ' done' : '')); b.type = 'button';
+      var stt = dm[r.p.code] && dm[r.p.code][state.color];
+      var li = el('li'), b = el('button', 'row' + (stt === 'done' ? ' done' : '')); b.type = 'button';
       b.appendChild(el('span', 'num', r.p.n || '•'));
       var t = el('span', 'txt'); t.appendChild(el('span', 'st', r.p.st)); t.appendChild(el('br')); t.appendChild(badges(r.p.code, dm));
+      if (stt === 'taken') t.appendChild(el('span', 'wait', ' взет – чака нов'));
       b.appendChild(t); b.appendChild(el('span', 'dist', fmtDist(r.d)));
       b.onclick = function () { pick(r.p); };
       li.appendChild(b); ul.appendChild(li);
@@ -307,7 +363,7 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
     mine.forEach(function (s) {
       var r = el('div', 'rec'); r.appendChild(el('span', 'dot ' + s.color));
       var t = el('span', 'txt');
-      t.appendChild(el('span', 'st', (s.old || '—') + ' → ' + s.nw));
+      t.appendChild(el('span', 'st', (s.old || '—') + ' → ' + (isTaken(s) ? 'взет, чака нов' : s.nw)));
       t.appendChild(el('br'));
       t.appendChild(el('span', 'sub', hm(s.t) + ' · ' + (s.n ? 'т. ' + s.n + ' · ' : '') + (s.st || '')));
       if (s.pending) { t.appendChild(el('br')); t.appendChild(el('span', 'pending', 'чака връзка')); }
@@ -321,22 +377,22 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
     });
   }
   function renderQueue() {
-    var q = $('queue'); q.hidden = !state.queue.length;
-    q.textContent = state.queue.length ? 'Чакат изпращане: ' + state.queue.length + (API ? ' – ще се изпратят сами, щом има връзка.' : ' – таблицата още не е свързана.') : '';
+    var q = $('queue'), nq = state.queue.filter(function (x) { return !x.op; }).length || state.queue.length; q.hidden = !state.queue.length;
+    q.textContent = state.queue.length ? 'Чакат изпращане: ' + nq + (API ? ' – ще се изпратят сами, щом има връзка.' : ' – таблицата още не е свързана.') : '';
   }
   function render() { renderColors(); renderProg(); renderPoint(); renderMap(); renderRecent(); renderQueue(); }
   function pick(p) {
     state.point = p; hideMsg(); renderPoint(); renderMap();
     if (map && p.lat != null && p.lon != null) map.panTo([p.lat, p.lon]);
-    $('old').focus();
+    (state.mode === 'put' && $('oldField').hidden ? $('nw') : $('old')).focus();
   }
 
   // ---- карта (OpenStreetMap – работи и на Huawei) ----
   var map = null, markers = {}, meMarker = null, meCircle = null, CSSCOL = { 'Син': '#1d5fc2', 'Жълт': '#e9b400', 'Зелен': '#23884a' };
   function hasLL(p) { return p.lat != null && p.lon != null; }
   function pinIcon(p, dm) {
-    var done = dm[p.code] && dm[p.code][state.color], sel = state.point && state.point.code === p.code;
-    var d = el('div', 'pin' + (done ? ' done' : ' c-' + state.color) + (sel ? ' sel' : ''), p.n);
+    var st = dm[p.code] && dm[p.code][state.color], sel = state.point && state.point.code === p.code;
+    var d = el('div', 'pin' + (st === 'done' ? ' done' : st === 'taken' ? ' taken t-' + state.color : ' c-' + state.color) + (sel ? ' sel' : ''), p.n);
     return L.divIcon({ className: '', html: d.outerHTML, iconSize: [32, 32], iconAnchor: [16, 16] });
   }
   function initMap() {
@@ -355,7 +411,7 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
   }
   function renderMap() {
     if (!map) return;
-    $('lgTodo').style.background = CSSCOL[state.color];
+    $('lgTodo').style.background = CSSCOL[state.color]; $('lgTaken').style.borderColor = CSSCOL[state.color];
     var dm = doneMap();
     state.points.forEach(function (p) {
       var m = markers[p.code]; if (!m) return;
@@ -379,45 +435,65 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
   // ---- запис ----
   function save() {
     hideMsg();
-    var old = norm($('old').value), nw = norm($('nw').value), noOld = $('noOld').checked;
+    var mode = state.mode, p = state.point;
+    var old = norm($('old').value), nw = mode === 'take' ? '' : norm($('nw').value), noOld = $('noOld').checked;
     if (!state.driver) return showMsg('bad', 'Изберете кой сте (горе вдясно).');
-    if (state.points.length && !state.point) return showMsg('bad', 'Изберете точката.');
+    if (state.points.length && !p) return showMsg('bad', 'Изберете точката.');
     if (!state.points.length && !$('place').value.trim()) return showMsg('bad', 'Напишете улицата / мястото.');
-    if (!old && !noOld) return showMsg('bad', 'Напишете стария номер или отметнете, че не се чете.');
-    if (!nw) return showMsg('bad', 'Напишете новия номер.');
+    var pk = mode === 'put' && p ? openPickup(p.code, state.color) : null;
+    if (pk && pk.old) old = norm(pk.old);
+    if (mode !== 'put' && !old && !noOld) return showMsg('bad', 'Напишете стария номер или отметнете, че не се чете.');
+    if (mode !== 'take' && !nw) return showMsg('bad', 'Напишете новия номер.');
     if (old && old === nw) return showMsg('bad', 'Старият и новият номер са еднакви.');
-    var dup = allSwaps().filter(function (s) { return norm(s.nw) === nw; })[0];
-    if (dup && state.confirmDup !== nw) {
-      state.confirmDup = nw;
-      return showMsg('warn', 'Нов номер ' + nw + ' вече е записан' + (dup.st ? ' на ' + (dup.n ? 'т. ' + dup.n + ', ' : '') + dup.st : '') + '. Натиснете пак „Запиши“, ако е вярно.');
+    if (mode === 'take') {
+      var st = p && (doneMap()[p.code] || {})[state.color], key = 'T:' + (p ? p.code : '') + state.color;
+      if (st && state.confirmDup !== key) {
+        state.confirmDup = key;
+        return showMsg('warn', 'На тази точка ' + state.color.toLowerCase() + 'ият вече е записан като ' + (st === 'taken' ? 'взет' : 'сменен') + '. Натиснете пак „Запиши“, ако е вярно.');
+      }
+    } else {
+      var dup = allSwaps().filter(function (s) { return norm(s.nw) === nw; })[0];
+      if (dup && state.confirmDup !== nw) {
+        state.confirmDup = nw;
+        return showMsg('warn', 'Нов номер ' + nw + ' вече е записан' + (dup.st ? ' на ' + (dup.n ? 'т. ' + dup.n + ', ' : '') + dup.st : '') + '. Натиснете пак „Запиши“, ако е вярно.');
+      }
     }
     state.confirmDup = null;
-    var p = state.point;
+    var note = $('note').value.trim();
+    if (pk) note = (note ? note + '; ' : '') + 'взет ' + dm2(pk.t) + (pk.driver && pk.driver !== state.driver ? ' от ' + pk.driver : '');
     var rec = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), t: Date.now(),
       driver: state.driver, color: state.color,
       code: p ? p.code : '', n: p ? p.n : '', st: p ? p.st : $('place').value.trim(),
-      old: old, nw: nw, note: $('note').value.trim(),
+      old: old, nw: mode === 'take' ? TAKEN : nw, note: note,
       lat: null, lon: null, acc: null, dist: null
     };
     // координатите се взимат в момента на записа, за да са от мястото на смяната
     var btn = $('save'); btn.disabled = true; btn.textContent = 'Взимам GPS…';
     freshPos().then(function (pos) {
-      btn.disabled = false; btn.textContent = 'Запиши смяната';
+      btn.disabled = false; btn.textContent = SAVE_TXT[state.mode];
       if (pos) {
         rec.lat = pos.lat; rec.lon = pos.lon; rec.acc = pos.acc == null ? null : Math.round(pos.acc);
         var dd = p ? dist(pos, p) : null; rec.dist = dd == null ? null : Math.round(dd);
       }
-      commit(rec, old, nw);
+      commit(rec, pk);
     });
   }
-  function commit(rec, old, nw) {
-    state.queue.push(rec); LS.set('sm.queue', state.queue);
+  function commit(rec, pk) {
+    state.queue.push(rec);
+    // поставянето замества реда „взет“ със завършена смяна: стар -> нов
+    if (pk) {
+      if (pk.pending) state.queue = state.queue.filter(function (q) { return q.op || q.id !== pk.id; });
+      else state.queue.push({ op: 'del', id: pk.id });
+    }
+    LS.set('sm.queue', state.queue);
     $('old').value = ''; $('nw').value = ''; $('note').value = ''; $('noOld').checked = false; $('old').disabled = false;
     state.point = null; $('q').value = '';
     render();
-    if (rec.lat == null) showMsg('warn', 'Записано: ' + (old || '—') + ' → ' + nw + ', но БЕЗ координати – телефонът не даде GPS. Проверете дали местоположението е включено.');
-    else showMsg('ok', 'Записано: ' + (old || '—') + ' → ' + nw + ' (' + rec.color.toLowerCase() + '), GPS ±' + (rec.acc == null ? '?' : rec.acc) + ' м.');
+    var what = isTaken(rec) ? 'Взет ' + rec.color.toLowerCase() + ' № ' + (rec.old || '—') + ' от т. ' + (rec.n || rec.st)
+      : (rec.old || '—') + ' → ' + rec.nw + ' (' + rec.color.toLowerCase() + ')';
+    if (rec.lat == null) showMsg('warn', 'Записано: ' + what + ', но БЕЗ координати – телефонът не даде GPS. Проверете дали местоположението е включено.');
+    else showMsg('ok', 'Записано: ' + what + ', GPS ±' + (rec.acc == null ? '?' : rec.acc) + ' м.');
     flush();
   }
   var flushing = false;
@@ -425,15 +501,16 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
     if (flushing || !state.queue.length) return;
     flushing = true;
     var rec = state.queue[0];
-    call('saveSwap', rec).then(function () {
-      state.queue = state.queue.filter(function (q) { return q.id !== rec.id; }); LS.set('sm.queue', state.queue);
-      if (!state.swaps.some(function (s) { return s.id === rec.id; })) state.swaps.push(rec);
-      flushing = false; renderRecent(); renderQueue(); flush();
+    (rec.op === 'del' ? call('deleteSwap', rec.id) : call('saveSwap', rec)).then(function () {
+      state.queue = state.queue.filter(function (q) { return q !== rec; }); LS.set('sm.queue', state.queue);
+      if (rec.op === 'del') state.swaps = state.swaps.filter(function (s) { return s.id !== rec.id; });
+      else if (!state.swaps.some(function (s) { return s.id === rec.id; })) state.swaps.push(rec);
+      flushing = false; render(); flush();
     }, function () { flushing = false; renderQueue(); });
   }
   function removeSwap(s) {
     if (s.pending) {
-      state.queue = state.queue.filter(function (q) { return q.id !== s.id; }); LS.set('sm.queue', state.queue); render(); return;
+      state.queue = state.queue.filter(function (q) { return q.op || q.id !== s.id; }); LS.set('sm.queue', state.queue); render(); return;
     }
     call('deleteSwap', s.id).then(function () {
       state.swaps = state.swaps.filter(function (x) { return x.id !== s.id; }); render();
@@ -494,7 +571,7 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
     if (document.hidden) return;
     refresh().then(flush); if (!watching) locate();
     // нова версия се зарежда само когато няма започнат запис
-    smyanaCheckVersion(function () { return !state.point && !$('old').value && !$('nw').value && !$('note').value; });
+    smyanaCheckVersion(function () { return !state.point && !$('old').value && !$('nw').value && !$('note').value && !flushing; });
   });
 
   // ---- старт ----
