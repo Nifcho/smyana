@@ -10,7 +10,7 @@
 // Версия на приложението. При всяка промяна се сменя тук, в version.json и в ?v= по-долу.
 // При отваряне (и при връщане към приложението) се сверява с version.json на сървъра;
 // ако там има по-нова, страницата се презарежда с нея вместо със запазеното в телефона копие.
-var SMYANA_BUILD = '2026-11-26.2';
+var SMYANA_BUILD = '2026-11-26.3';
 function smyanaCheckVersion(canReload) {
   fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
     if (!j || !j.v || j.v === SMYANA_BUILD) return;
@@ -25,8 +25,8 @@ smyanaCheckVersion();
 </script>
 <link rel="stylesheet" href="lib/leaflet/leaflet.css">
 <script src="lib/leaflet/leaflet.js"></script>
-<script src="config.js?v=2026-11-26.2"></script>
-<script src="points.js?v=2026-11-26.2"></script>
+<script src="config.js?v=2026-11-26.3"></script>
+<script src="points.js?v=2026-11-26.3"></script>
 <style>
 :root{--bg:#f1f2f0;--card:#fff;--ink:#16191b;--muted:#5d666b;--line:#d5d9d6;--ok:#17663f;--warn:#a45a00;--bad:#b3261e;
   --blue:#1d5fc2;--yellow:#e9b400;--green:#23884a}
@@ -118,9 +118,7 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
 
   <div id="main" hidden>
     <div class="card">
-      <div class="lbl">Какво правите</div>
-      <div class="modes" id="modes"></div>
-      <div class="lbl">Какъв цвят</div>
+      <div class="lbl">Какъв цвят сменяте днес</div>
       <div class="colors" id="colors"></div>
       <div class="prog" id="prog"></div>
     </div>
@@ -154,13 +152,14 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
     <div class="card" style="margin-top:12px">
       <div id="tookInfo" class="took" hidden></div>
       <div class="field" id="oldField">
-        <label class="lbl" for="old" id="oldLbl">Стар номер (който и да е от точката)</label>
+        <label class="lbl" for="old" id="oldLbl">Стар номер</label>
         <div class="kb"><input class="big" type="text" id="old" inputmode="numeric" autocomplete="off" autocapitalize="characters">
           <button type="button" id="kbToggle" title="Смяна на клавиатурата">АБВ</button></div>
       </div>
       <label class="chk" id="noOldRow"><input type="checkbox" id="noOld"> Старият номер липсва или не се чете</label>
       <div class="field" id="nwField">
         <label class="lbl" for="nw" id="nwLbl">Нов номер</label>
+        <span class="sub">Ако само взимате стария, оставете новия празен. Ако само поставяте нов, оставете стария празен.</span>
         <input class="big" type="text" id="nw" inputmode="numeric" autocomplete="off" autocapitalize="characters">
       </div>
       <div class="field">
@@ -168,7 +167,7 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
         <input type="text" id="note" autocomplete="off">
       </div>
       <div id="msg" class="msg" hidden role="status"></div>
-      <button class="save" id="save" type="button">Запиши смяната</button>
+      <button class="save" id="save" type="button">Запиши</button>
     </div>
 
     <div class="card" style="margin-top:12px">
@@ -177,7 +176,7 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
     </div>
   </div>
 </div>
-<div class="sub" style="text-align:center;padding:0 0 70px">версия 2026-11-26.2</div>
+<div class="sub" style="text-align:center;padding:0 0 70px">версия 2026-11-26.3</div>
 <div class="queue" id="queue" hidden></div>
 
 <script>
@@ -215,7 +214,7 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
   var state = {
     drivers: CFG.drivers || [], points: window.POINTS || [], swaps: [],
     driver: LS.get('sm.driver', ''), color: LS.get('sm.color', 'Син'),
-    hideDone: LS.get('sm.hideDone', false), mode: LS.get('sm.mode', 'take'),
+    hideDone: LS.get('sm.hideDone', false),
     point: null, pos: null, confirmDup: null,
     queue: LS.get('sm.queue', [])
   };
@@ -233,8 +232,6 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
   function hm(t) { var d = new Date(t); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
   // „взет“ в колоната за нов номер = старият контейнер е вдигнат, новият още не е поставен
   var TAKEN = 'взет';
-  var MODES = [['take', 'Взимам стар'], ['put', 'Поставям нов'], ['swap', 'Смяна наведнъж']];
-  var SAVE_TXT = { take: 'Запиши взимането', put: 'Запиши поставянето', swap: 'Запиши смяната' };
   function isTaken(s) { return String(s.nw || '').trim().toLowerCase() === TAKEN; }
   function allSwaps() {
     var ids = {}, del = {};
@@ -279,24 +276,14 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
     });
     $('nwLbl').textContent = 'Нов ' + state.color.toLowerCase() + ' номер';
     $('save').className = 'save';
-    var mb = $('modes'); mb.textContent = '';
-    MODES.forEach(function (m) {
-      var b = el('button', '', m[1]); b.type = 'button'; b.setAttribute('aria-pressed', String(m[0] === state.mode));
-      b.onclick = function () { state.mode = m[0]; LS.set('sm.mode', m[0]); state.confirmDup = null; hideMsg(); render(); };
-      mb.appendChild(b);
-    });
     renderForm();
   }
-  // кои полета се виждат според това какво прави шофьорът
+  // формата е една: стар и нов номер; може да се попълни само единият.
+  // Ако от избраната точка вече е взет контейнер от този цвят, това се показва над полетата.
   function renderForm() {
-    var mode = state.mode, pk = mode === 'put' && state.point ? openPickup(state.point.code, state.color) : null;
-    $('save').textContent = SAVE_TXT[mode];
-    $('nwField').hidden = mode === 'take';
-    $('noOldRow').hidden = mode === 'put';
-    $('oldField').hidden = !!(pk && pk.old);
-    $('oldLbl').textContent = mode === 'put' ? 'Стар номер (ако го знаете)' : 'Стар номер (който и да е от точката)';
+    var pk = state.point ? openPickup(state.point.code, state.color) : null;
     var ti = $('tookInfo'); ti.hidden = !pk;
-    if (pk) ti.textContent = 'Оттук е взет ' + state.color.toLowerCase() + ' контейнер' + (pk.old ? ' № ' + pk.old : ' (без номер)') + ' – ' + dm2(pk.t) + (pk.driver ? ', ' + pk.driver : '') + '.';
+    if (pk) ti.textContent = 'Оттук вече е взет ' + state.color.toLowerCase() + ' контейнер' + (pk.old ? ' № ' + pk.old : ' (без номер)') + ' – ' + dm2(pk.t) + (pk.driver ? ', ' + pk.driver : '') + '. Напишете само новия номер.';
   }
   function renderProg() {
     var all = allSwaps().filter(function (s) { return s.color === state.color; });
@@ -337,9 +324,6 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
         return !q || r.p.n.toLowerCase() === q || r.p.st.toLowerCase().indexOf(q) >= 0 || r.p.n.toLowerCase().indexOf(q) === 0;
       });
     if (state.pos) rows.sort(function (a, b) { return (a.d == null ? 1e12 : a.d) - (b.d == null ? 1e12 : b.d); });
-    // при поставяне най-отгоре са точките, от които вече е взет контейнер от този цвят
-    var tkn = function (r) { return dm[r.p.code] && dm[r.p.code][state.color] === 'taken' ? 0 : 1; };
-    if (state.mode === 'put') rows = rows.filter(function (r) { return !tkn(r); }).concat(rows.filter(tkn));
     var ul = $('list'); ul.textContent = '';
     rows.slice(0, 60).forEach(function (r) {
       var stt = dm[r.p.code] && dm[r.p.code][state.color];
@@ -384,7 +368,7 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
   function pick(p) {
     state.point = p; hideMsg(); renderPoint(); renderMap();
     if (map && p.lat != null && p.lon != null) map.panTo([p.lat, p.lon]);
-    (state.mode === 'put' && $('oldField').hidden ? $('nw') : $('old')).focus();
+    (openPickup(p.code, state.color) ? $('nw') : $('old')).focus();
   }
 
   // ---- карта (OpenStreetMap – работи и на Huawei) ----
@@ -435,15 +419,15 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
   // ---- запис ----
   function save() {
     hideMsg();
-    var mode = state.mode, p = state.point;
-    var old = norm($('old').value), nw = mode === 'take' ? '' : norm($('nw').value), noOld = $('noOld').checked;
+    var p = state.point;
+    var old = norm($('old').value), nw = norm($('nw').value), noOld = $('noOld').checked;
+    var mode = nw ? 'swap' : 'take'; // без нов номер = само взимане на стария
     if (!state.driver) return showMsg('bad', 'Изберете кой сте (горе вдясно).');
     if (state.points.length && !p) return showMsg('bad', 'Изберете точката.');
     if (!state.points.length && !$('place').value.trim()) return showMsg('bad', 'Напишете улицата / мястото.');
-    var pk = mode === 'put' && p ? openPickup(p.code, state.color) : null;
-    if (pk && pk.old) old = norm(pk.old);
-    if (mode !== 'put' && !old && !noOld) return showMsg('bad', 'Напишете стария номер или отметнете, че не се чете.');
-    if (mode !== 'take' && !nw) return showMsg('bad', 'Напишете новия номер.');
+    if (!old && !nw && !noOld) return showMsg('bad', 'Напишете стария номер, новия номер или и двата.');
+    var pk = nw && p ? openPickup(p.code, state.color) : null;
+    if (pk && pk.old && !old) old = norm(pk.old);
     if (old && old === nw) return showMsg('bad', 'Старият и новият номер са еднакви.');
     if (mode === 'take') {
       var st = p && (doneMap()[p.code] || {})[state.color], key = 'T:' + (p ? p.code : '') + state.color;
@@ -471,7 +455,7 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
     // координатите се взимат в момента на записа, за да са от мястото на смяната
     var btn = $('save'); btn.disabled = true; btn.textContent = 'Взимам GPS…';
     freshPos().then(function (pos) {
-      btn.disabled = false; btn.textContent = SAVE_TXT[state.mode];
+      btn.disabled = false; btn.textContent = 'Запиши';
       if (pos) {
         rec.lat = pos.lat; rec.lon = pos.lon; rec.acc = pos.acc == null ? null : Math.round(pos.acc);
         var dd = p ? dist(pos, p) : null; rec.dist = dd == null ? null : Math.round(dd);
