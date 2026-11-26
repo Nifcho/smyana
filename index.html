@@ -10,7 +10,7 @@
 // Версия на приложението. При всяка промяна се сменя тук, в version.json и в ?v= по-долу.
 // При отваряне (и при връщане към приложението) се сверява с version.json на сървъра;
 // ако там има по-нова, страницата се презарежда с нея вместо със запазеното в телефона копие.
-var SMYANA_BUILD = '2026-11-26.3';
+var SMYANA_BUILD = '2026-11-26.4';
 function smyanaCheckVersion(canReload) {
   fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
     if (!j || !j.v || j.v === SMYANA_BUILD) return;
@@ -25,8 +25,8 @@ smyanaCheckVersion();
 </script>
 <link rel="stylesheet" href="lib/leaflet/leaflet.css">
 <script src="lib/leaflet/leaflet.js"></script>
-<script src="config.js?v=2026-11-26.3"></script>
-<script src="points.js?v=2026-11-26.3"></script>
+<script src="config.js?v=2026-11-26.4"></script>
+<script src="points.js?v=2026-11-26.4"></script>
 <style>
 :root{--bg:#f1f2f0;--card:#fff;--ink:#16191b;--muted:#5d666b;--line:#d5d9d6;--ok:#17663f;--warn:#a45a00;--bad:#b3261e;
   --blue:#1d5fc2;--yellow:#e9b400;--green:#23884a}
@@ -98,6 +98,9 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
 .mebtn svg{width:24px;height:24px}
 .pin{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:700 13px system-ui,sans-serif;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5)}
 .pin.done{background:#9aa39d;color:#fff;opacity:.85}
+.pin.old{background:#d5d9d6;color:#333;border:2px dashed #555}
+.bd.old{opacity:.45}
+.dispute{min-height:44px;border-radius:10px;border:2px solid var(--bad);background:#fff;color:var(--bad);font-weight:700;cursor:pointer;padding:0 12px}
 .pin.taken{background:#fff;color:#16191b;border-width:4px;border-style:solid}
 .pin.t-Син{border-color:var(--blue)}.pin.t-Жълт{border-color:var(--yellow)}.pin.t-Зелен{border-color:var(--green)}
 .pin.sel{outline:4px solid var(--ink);outline-offset:1px;transform:scale(1.2)}
@@ -129,11 +132,15 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
         <div id="map"></div>
         <button class="mebtn" id="meBtn" type="button" title="Покажи къде съм" aria-label="Покажи къде съм"><svg viewBox="0 0 24 24" fill="none" stroke="#1a73e8" stroke-width="2.2"><circle cx="12" cy="12" r="4" fill="#1a73e8"/><circle cx="12" cy="12" r="8"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg></button>
       </div>
-      <div id="legend" class="legend" hidden><span><i id="lgTodo"></i>за смяна</span><span><i id="lgTaken" style="background:#fff;border:3px solid #999"></i>взет, чака нов</span><span><i style="background:#9aa39d"></i>сменена</span><span><i style="background:#1a73e8"></i>вие</span></div>
+      <div id="legend" class="legend" hidden><span><i id="lgTodo"></i>за смяна</span><span><i id="lgTaken" style="background:#fff;border:3px solid #999"></i>взет, чака нов</span><span><i style="background:#9aa39d"></i>сменена</span><span><i style="background:#d5d9d6;border:2px dashed #555"></i>по стари записи</span><span><i style="background:#1a73e8"></i>вие</span></div>
       <div id="picked" class="picked" hidden>
         <span class="num" id="pNum"></span>
         <span class="txt"><span class="st" id="pSt"></span><br><span class="sub" id="pSub"></span></span>
         <button class="btn small" id="change" type="button">Смени</button>
+      </div>
+      <div id="disputeBox" hidden>
+        <div class="sub" id="disputeTxt" style="margin-bottom:6px"></div>
+        <button class="dispute" id="dispute" type="button">Тук още е старият</button>
       </div>
       <div id="chooser">
         <div class="tools">
@@ -176,7 +183,7 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
     </div>
   </div>
 </div>
-<div class="sub" style="text-align:center;padding:0 0 70px">версия 2026-11-26.3</div>
+<div class="sub" style="text-align:center;padding:0 0 70px">версия 2026-11-26.4</div>
 <div class="queue" id="queue" hidden></div>
 
 <script>
@@ -240,13 +247,24 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
     return state.swaps.filter(function (s) { return !del[s.id]; })
       .concat(state.queue.filter(function (q) { return !q.op && !ids[q.id]; }).map(function (q) { var c = Object.assign({}, q); c.pending = true; return c; }));
   }
-  // състояние на всяка точка по цвят: 'taken' (взет, чака нов) или 'done' (сменен)
+  // „оспорен“ = шофьор е отбелязал на място, че контейнерът още не е сменен, въпреки записа
+  var DISPUTE = 'оспорен';
+  function isDispute(s) { return String(s.nw || '').trim().toLowerCase() === DISPUTE; }
+  // състояние на всяка точка по цвят:
+  //   'taken' – взет, чака нов · 'done' – сменен, записано през приложението (има шофьор)
+  //   'old'   – сменен само по стари записи (без шофьор), непотвърдено
+  // Записите преди последното „оспорен“ за точката и цвета не се броят.
   function doneMap() {
-    var m = {};
-    allSwaps().forEach(function (s) {
-      if (!s.code) return;
-      var o = m[s.code] = m[s.code] || {};
-      if (isTaken(s)) o[s.color] = 'taken'; else if (o[s.color] !== 'taken') o[s.color] = 'done';
+    var all = allSwaps(), last = {}, m = {}, rank = { old: 1, done: 2, taken: 3 };
+    all.forEach(function (s) {
+      if (!s.code || !isDispute(s)) return;
+      var k = s.code + '|' + s.color; if (!last[k] || s.t > last[k]) last[k] = s.t;
+    });
+    all.forEach(function (s) {
+      if (!s.code || isDispute(s)) return;
+      var k = s.code + '|' + s.color; if (last[k] && !(s.t > last[k])) return;
+      var st = isTaken(s) ? 'taken' : s.driver ? 'done' : 'old', o = m[s.code] = m[s.code] || {};
+      if (!o[s.color] || rank[st] > rank[o[s.color]]) o[s.color] = st;
     });
     return m;
   }
@@ -282,26 +300,24 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
   // Ако от избраната точка вече е взет контейнер от този цвят, това се показва над полетата.
   function renderForm() {
     var pk = state.point ? openPickup(state.point.code, state.color) : null;
+    var st = state.point ? (doneMap()[state.point.code] || {})[state.color] : null, show = st === 'done' || st === 'old';
+    $('disputeBox').hidden = !show;
+    if (show) $('disputeTxt').textContent = st === 'old'
+      ? 'По стари записи ' + state.color.toLowerCase() + 'ият тук е сменен, но не е потвърдено на място.'
+      : state.color.toLowerCase().replace(/^./, function (c) { return c.toUpperCase(); }) + 'ият тук е записан като сменен.';
     var ti = $('tookInfo'); ti.hidden = !pk;
     if (pk) ti.textContent = 'Оттук вече е взет ' + state.color.toLowerCase() + ' контейнер' + (pk.old ? ' № ' + pk.old : ' (без номер)') + ' – ' + dm2(pk.t) + (pk.driver ? ', ' + pk.driver : '') + '. Напишете само новия номер.';
   }
   function renderProg() {
-    var all = allSwaps().filter(function (s) { return s.color === state.color; });
-    var tk = all.filter(isTaken).length;
+    var dm = doneMap(), c = { done: 0, old: 0, taken: 0 };
+    state.points.forEach(function (pt) { var st = dm[pt.code] && dm[pt.code][state.color]; if (st) c[st]++; });
     var p = $('prog'); p.textContent = '';
-    p.appendChild(document.createTextNode('Сменени ' + PLURAL[state.color] + ': '));
-    p.appendChild(el('b', '', String(all.length - tk)));
-    p.appendChild(document.createTextNode(' · взети, чакат нов: '));
-    p.appendChild(el('b', '', String(tk)));
-    if (state.points.length) {
-      var dm = doneMap(), n = state.points.filter(function (pt) { return dm[pt.code] && dm[pt.code][state.color] === 'done'; }).length;
-      p.appendChild(document.createTextNode(' · сменени точки: '));
-      p.appendChild(el('b', '', n + ' от ' + state.points.length));
-    }
+    [['Сменени ' + PLURAL[state.color] + ': ', c.done], [' · по стари записи: ', c.old], [' · взети, чакат нов: ', c.taken], [' · остават: ', state.points.length - c.done - c.old - c.taken]]
+      .forEach(function (x) { p.appendChild(document.createTextNode(x[0])); p.appendChild(el('b', '', String(x[1]))); });
   }
   function badges(code, dm) {
     var w = el('span', 'badges');
-    COLORS.forEach(function (c) { var st = dm[code] && dm[code][c], i = el('i', 'bd ' + c + (st === 'done' ? ' on' : st === 'taken' ? ' half' : '')); i.title = c; w.appendChild(i); });
+    COLORS.forEach(function (c) { var st = dm[code] && dm[code][c], i = el('i', 'bd ' + c + (st === 'done' ? ' on' : st === 'old' ? ' on old' : st === 'taken' ? ' half' : '')); i.title = c; w.appendChild(i); });
     return w;
   }
   function renderPoint() {
@@ -320,17 +336,18 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
     var q = $('q').value.trim().toLowerCase(), dm = doneMap();
     var rows = state.points.map(function (p) { return { p: p, d: dist(state.pos, p) }; })
       .filter(function (r) {
-        if (state.hideDone && dm[r.p.code] && dm[r.p.code][state.color] === 'done') return false;
+        if (state.hideDone && dm[r.p.code] && (dm[r.p.code][state.color] === 'done' || dm[r.p.code][state.color] === 'old')) return false;
         return !q || r.p.n.toLowerCase() === q || r.p.st.toLowerCase().indexOf(q) >= 0 || r.p.n.toLowerCase().indexOf(q) === 0;
       });
     if (state.pos) rows.sort(function (a, b) { return (a.d == null ? 1e12 : a.d) - (b.d == null ? 1e12 : b.d); });
     var ul = $('list'); ul.textContent = '';
     rows.slice(0, 60).forEach(function (r) {
       var stt = dm[r.p.code] && dm[r.p.code][state.color];
-      var li = el('li'), b = el('button', 'row' + (stt === 'done' ? ' done' : '')); b.type = 'button';
+      var li = el('li'), b = el('button', 'row' + (stt === 'done' || stt === 'old' ? ' done' : '')); b.type = 'button';
       b.appendChild(el('span', 'num', r.p.n || '•'));
       var t = el('span', 'txt'); t.appendChild(el('span', 'st', r.p.st)); t.appendChild(el('br')); t.appendChild(badges(r.p.code, dm));
       if (stt === 'taken') t.appendChild(el('span', 'wait', ' взет – чака нов'));
+      if (stt === 'old') t.appendChild(el('span', 'sub', ' по стари записи'));
       b.appendChild(t); b.appendChild(el('span', 'dist', fmtDist(r.d)));
       b.onclick = function () { pick(r.p); };
       li.appendChild(b); ul.appendChild(li);
@@ -347,7 +364,7 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
     mine.forEach(function (s) {
       var r = el('div', 'rec'); r.appendChild(el('span', 'dot ' + s.color));
       var t = el('span', 'txt');
-      t.appendChild(el('span', 'st', (s.old || '—') + ' → ' + (isTaken(s) ? 'взет, чака нов' : s.nw)));
+      t.appendChild(el('span', 'st', isDispute(s) ? 'още е старият ' + s.color.toLowerCase() : (s.old || '—') + ' → ' + (isTaken(s) ? 'взет, чака нов' : s.nw)));
       t.appendChild(el('br'));
       t.appendChild(el('span', 'sub', hm(s.t) + ' · ' + (s.n ? 'т. ' + s.n + ' · ' : '') + (s.st || '')));
       if (s.pending) { t.appendChild(el('br')); t.appendChild(el('span', 'pending', 'чака връзка')); }
@@ -376,7 +393,7 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
   function hasLL(p) { return p.lat != null && p.lon != null; }
   function pinIcon(p, dm) {
     var st = dm[p.code] && dm[p.code][state.color], sel = state.point && state.point.code === p.code;
-    var d = el('div', 'pin' + (st === 'done' ? ' done' : st === 'taken' ? ' taken t-' + state.color : ' c-' + state.color) + (sel ? ' sel' : ''), p.n);
+    var d = el('div', 'pin' + (st === 'done' ? ' done' : st === 'taken' ? ' taken t-' + state.color : st === 'old' ? ' old' : ' c-' + state.color) + (sel ? ' sel' : ''), p.n);
     return L.divIcon({ className: '', html: d.outerHTML, iconSize: [32, 32], iconAnchor: [16, 16] });
   }
   function initMap() {
@@ -433,7 +450,7 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
       var st = p && (doneMap()[p.code] || {})[state.color], key = 'T:' + (p ? p.code : '') + state.color;
       if (st && state.confirmDup !== key) {
         state.confirmDup = key;
-        return showMsg('warn', 'На тази точка ' + state.color.toLowerCase() + 'ият вече е записан като ' + (st === 'taken' ? 'взет' : 'сменен') + '. Натиснете пак „Запиши“, ако е вярно.');
+        return showMsg('warn', 'На тази точка ' + state.color.toLowerCase() + 'ият вече е записан като ' + (st === 'taken' ? 'взет' : st === 'old' ? 'сменен (по стари записи)' : 'сменен') + '. Натиснете пак „Запиши“, ако е вярно.');
       }
     } else {
       var dup = allSwaps().filter(function (s) { return norm(s.nw) === nw; })[0];
@@ -479,6 +496,29 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
     if (rec.lat == null) showMsg('warn', 'Записано: ' + what + ', но БЕЗ координати – телефонът не даде GPS. Проверете дали местоположението е включено.');
     else showMsg('ok', 'Записано: ' + what + ', GPS ±' + (rec.acc == null ? '?' : rec.acc) + ' м.');
     flush();
+  }
+  // „Тук още е старият“: точката се връща в „за смяна“ за този цвят; старите редове остават в таблицата
+  function dispute() {
+    hideMsg();
+    var p = state.point; if (!p) return;
+    if (!state.driver) return showMsg('bad', 'Изберете кой сте (горе вдясно).');
+    var rec = {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), t: Date.now(),
+      driver: state.driver, color: state.color, code: p.code, n: p.n, st: p.st,
+      old: '', nw: DISPUTE, note: 'на място още е старият контейнер', lat: null, lon: null, acc: null, dist: null
+    };
+    var btn = $('dispute'); btn.disabled = true;
+    freshPos().then(function (pos) {
+      btn.disabled = false;
+      if (pos) {
+        rec.lat = pos.lat; rec.lon = pos.lon; rec.acc = pos.acc == null ? null : Math.round(pos.acc);
+        var dd = dist(pos, p); rec.dist = dd == null ? null : Math.round(dd);
+      }
+      state.queue.push(rec); LS.set('sm.queue', state.queue);
+      render();
+      showMsg('ok', 'Отбелязано: на т. ' + p.n + ' ' + state.color.toLowerCase() + 'ият още не е сменен. Точката е върната за смяна.');
+      flush();
+    });
   }
   var flushing = false;
   function flush() {
@@ -549,6 +589,7 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #f0a43a;outline-
     this.textContent = num ? '123' : 'АБВ'; $('old').disabled ? $('nw').focus() : $('old').focus();
   };
   $('save').onclick = save;
+  $('dispute').onclick = dispute;
   window.addEventListener('online', flush);
   setInterval(flush, 30000);
   document.addEventListener('visibilitychange', function () {
